@@ -16,6 +16,12 @@ Confira cada nome no site oficial do órgão (STF, STJ ou Planalto) no dia em qu
 | partido | vazio para ministros de tribunais |
 | uf | vazio quando não se aplica |
 
+### Última conferência (18/12/2026)
+
+- **STF:** 10 ministros, conferidos na página "Composição atual" do portal do STF (página atualizada em 18/10/2025). A 11ª cadeira, deixada por Barroso, segue vaga: o Senado rejeitou o indicado e não houve nova posse até esta data.
+- **STJ:** 31 ministros, conferidos no PDF "Composição do STJ" do site do STJ, datado de 17/12/2026. Duas cadeiras estão vagas. Marco Buzzi aparece no documento como "em disponibilidade" e foi mantido na lista.
+- **Ministros de Estado:** ainda fora. A página oficial do Planalto bloqueou o acesso automático nesta data. Como o novo mandato começa em 1º/01/2027 e a equipe muda, o melhor é preencher pela lista oficial depois da posse, com o partido de cada um.
+
 ## candidatos.csv (gerado pelo script 04)
 
 Sugestões automáticas. **Não é registro.** Abra cada link e decida.
