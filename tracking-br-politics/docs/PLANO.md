@@ -85,9 +85,37 @@ Gasto da cota parlamentar por mês de mandato, comparado à mediana. Mede uso de
 | Despesas da cota parlamentar | Sim (APIs e arquivos) |
 | Bens declarados ao TSE | Sim (CSV) |
 | Lista de ministros do STF, STJ e de Estado | Quase: são poucos, uma tabela à mão resolve |
-| Achar os processos de cada pessoa | Não com qualidade. Curadoria manual com regra fixa |
-| Fase de cada processo | Semi: conferência manual na consulta processual |
+| Achar os processos de cada pessoa | Semi: o código cruza notícias oficiais da PGR/MPF e da PF com a lista de pessoas e gera candidatos; você confirma |
+| Fase de cada processo | Semi: sugestão automática pelo texto e pelo DataJud; conferência manual na consulta processual |
 | "Valor sob suspeita" | Não. Fica fora da versão 1 |
+
+
+### 1.6 Coleta de processos e denúncias (MPF, PF e Justiça)
+
+Pedido de 18/12/2026: o projeto precisa reunir, de forma que dê para compilar, os dados de processos e denúncias vindos do MPF, da Justiça e da PF. Não existe uma base pronta com isso, então o código monta a base em quatro etapas.
+
+| Etapa | O que faz | Automático? | Script |
+|---|---|---|---|
+| 1. Pessoas | Deputados e senadores pelas APIs; ministros do STF, do STJ e de Estado à mão em `data/curadoria/autoridades.csv` | Quase todo | `01_listar_pessoas.py` |
+| 2. Notícias oficiais | Baixa as listas da sala de imprensa da PGR/MPF e das notícias da PF (título, data, link) | Sim | `03_coletar_noticias_oficiais.py` |
+| 3. Candidatos | Procura o nome de cada pessoa nas notícias e sugere fase e área por regras escritas | Sim, mas só sugere | `04_gerar_candidatos.py` |
+| 4. Registros | Você abre o link, confere e copia para `data/curadoria/registros.csv`, com a fase, a data do ato e o número do processo | Manual, de propósito | — |
+| 5. Ranking | Valida os registros (link oficial, fase e área válidas) e calcula a situação atual de cada caso | Sim | `05_validar_e_pontuar.py` |
+| 6. Atualização | Para casos com número CNJ, consulta o DataJud e avisa se apareceu um movimento de outra fase | Sim, mas só avisa | `06_atualizar_fases_datajud.py` |
+
+**Fontes dessa parte e o que cada uma permite:**
+
+| Fonte | O que dá para coletar | O que exige curadoria |
+|---|---|---|
+| Sala de imprensa da PGR/MPF | Denúncias oferecidas, pedidos de recebimento, ações de improbidade, pedidos de condenação, com título, data e link | Confirmar a pessoa (homônimos), a fase exata e o número do processo |
+| Notícias da Polícia Federal | Operações deflagradas, com nome da operação, data e link | A PF quase nunca cita nomes; ligar a operação a uma pessoa depende de outra fonte oficial |
+| STF e STJ, consulta processual | Andamento oficial de inquéritos e ações penais | Consulta processo a processo, à mão; não há arquivo com partes para baixar |
+| CNJ, DataJud | Movimentações de processos do STJ, TRFs e TJs, com número conhecido | Não traz nome das partes nem cobre o STF; serve só para atualizar casos já registrados. Exige credencial |
+| CNJ, Cadastro Nacional de Condenações por Improbidade e Inelegibilidade | Condenações por improbidade registradas pelos tribunais | Consulta pela página; o registro aponta para o processo |
+
+**Por que a etapa 4 é humana:** uma notícia que cita um nome pode falar de um homônimo, de uma testemunha ou de alguém que foi inocentado. O código nunca transforma uma notícia em acusação sozinho. As sugestões ficam em `candidatos.csv`, que o `.gitignore` impede de ir para o GitHub; só os registros conferidos são publicados.
+
+**Valor citado:** a coluna `valor_citado_reais` existe, mas só é preenchida quando a fonte oficial cita um valor (por exemplo, o montante desviado segundo a denúncia). Ele aparece como "valor citado pela fonte", nunca somado como "valor roubado".
 
 ---
 
@@ -153,3 +181,6 @@ Um passo seguinte, mais rigoroso (versão 2), seria usar a variação entre muni
 - SIOP, dicionário de dados do Acompanhamento Físico-Financeiro 2025: https://orcamento.dados.gov.br/siopdoc/lib/exe/fetch.php/acesso_publico:dados_abertos:dicionario_de_dados_affo_2025_final_v22-05-2026.pdf
 - INEP, dados abertos: https://www.gov.br/inep/pt-br/acesso-a-informacao/dados-abertos
 - INEP, resultados do IDEB: https://www.gov.br/inep/pt-br/areas-de-atuacao/pesquisas-estatisticas-e-indicadores/ideb/resultados/2005-2025
+- MPF, sala de imprensa da PGR: https://www.mpf.mp.br/o-mpf/unidades/procuradoria-geral-da-republica-pgr/noticias
+- Polícia Federal, últimas notícias: https://www.gov.br/pf/pt-br/assuntos/noticias/ultimas-noticias
+- CNJ, Cadastro Nacional de Condenações por Improbidade: https://www.cnj.jus.br/cnj-facilita-acesso-ao-cadastro-de-condenados-por-improbidade-administrativa/

@@ -23,15 +23,18 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### Script 01: lista de deputados (ideia 1)
+### Ideia 1: processos e denúncias
 
 ```bash
-python scripts/01_listar_deputados.py
+python scripts/01_listar_pessoas.py              # deputados, senadores e autoridades
+python scripts/03_coletar_noticias_oficiais.py   # notícias da PGR/MPF e da PF
+python scripts/04_gerar_candidatos.py            # cruza nomes e sugere fase
+# confira os candidatos e preencha data/curadoria/registros.csv (veja data/curadoria/LEIA-ME.md)
+python scripts/05_validar_e_pontuar.py           # valida e gera o ranking
+python scripts/06_atualizar_fases_datajud.py --tribunal stj   # opcional, precisa de credencial do DataJud
 ```
 
-Baixa da API de Dados Abertos da Câmara a lista de deputados em exercício e salva em `data/processed/deputados.csv`.
-
-### Script 02: custo por unidade entregue no MEC (ideia 2)
+### Ideia 2: custo por unidade entregue no MEC
 
 1. Baixe o CSV do Acompanhamento Físico-Financeiro do ano que quiser nos dados abertos do SIOP (orcamento.dados.gov.br) e salve em `data/raw/`.
 2. Rode:
@@ -42,6 +45,12 @@ python scripts/02_custo_por_entrega_mec.py data/raw/NOME_DO_ARQUIVO.csv
 
 Sai `data/processed/mec_custo_por_entrega.csv`, com o custo por unidade de cada ação do MEC (órgão 26000) que tem meta física.
 
+### Testes
+
+```bash
+python -m pytest tests
+```
+
 ## Estrutura
 
 ```
@@ -50,5 +59,6 @@ scripts/     scripts numerados, um passo por arquivo
 src/tbp/     funções reaproveitáveis (baixar, limpar, calcular)
 data/raw/    arquivos baixados das fontes (não vão para o Git)
 data/processed/  tabelas geradas pelos scripts (não vão para o Git)
+data/curadoria/  decisões humanas: autoridades e registros conferidos (vão para o Git)
 tests/       testes pequenos com dados de exemplo
 ```

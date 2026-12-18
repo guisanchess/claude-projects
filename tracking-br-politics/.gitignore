@@ -1,8 +1,12 @@
 .venv/
 __pycache__/
 *.pyc
+.pytest_cache/
 .ipynb_checkpoints/
+.env
 data/raw/*
 data/processed/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
+# candidatos sao sugestoes automaticas nao conferidas: nunca publicar
+data/curadoria/candidatos.csv
