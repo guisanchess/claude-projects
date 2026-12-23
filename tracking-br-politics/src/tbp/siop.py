@@ -8,8 +8,15 @@ Colunas usadas (nomes do dicionário):
 - programa, tituloprograma
 - acao, tituloacao, descricaoproduto, unidademedida
 - codigo_po, titulo_po (plano orçamentário; o PO 0000 não tem produto)
+- descricaounidademedida (a coluna unidademedida traz só o código)
+- tipocaptacao
 - dotacaoinicial, autorizado, empenhado, liquidado, pago (R$)
 - qtdemetaloa, qtdemetaatual, realizadoloa (quantidade física)
+
+Atenção: o arquivo repete o mesmo dinheiro em duas camadas. As linhas
+"Captação por Localizador" trazem a ação inteira; as linhas "Captação por
+Plano Orçamentário" detalham a mesma ação em pedaços. Somar as duas dobra
+os valores. Aqui usamos só a camada por localizador.
 """
 
 from __future__ import annotations
@@ -58,10 +65,13 @@ def custo_por_entrega(df: pd.DataFrame, orgao: str = ORGAO_MEC) -> pd.DataFrame:
 
     Regras (as mesmas para todas as ações):
     - só o órgão pedido (MEC = 26000);
+    - só a camada "Captação por Localizador", para não contar o dinheiro duas vezes;
     - agrupa por ação + produto + unidade de medida, porque o custo só faz sentido
       dentro da mesma unidade;
     - linhas sem físico realizado (> 0) não entram no custo unitário, mas o valor
-      pago delas é contado à parte, para ninguém esconder dinheiro sem entrega.
+      pago delas é contado à parte, para ninguém esconder dinheiro sem entrega
+      (ações inteiras sem entrega continuam na tabela, com custo vazio);
+    - unidade em percentual não vira custo unitário (somar percentuais não faz sentido).
     """
     obrigatorias = {"orgao", "acao", "tituloacao", "pago", "realizadoloa"}
     faltando = obrigatorias - set(df.columns)
@@ -69,20 +79,30 @@ def custo_por_entrega(df: pd.DataFrame, orgao: str = ORGAO_MEC) -> pd.DataFrame:
         raise KeyError(f"Colunas ausentes no arquivo: {sorted(faltando)}")
 
     mec = df[df["orgao"].astype(str).str.strip() == orgao].copy()
-    chaves = ["acao", "tituloacao"] + [c for c in ("descricaoproduto", "unidademedida") if c in mec.columns]
+    if "tipocaptacao" in mec.columns:
+        mec = mec[mec["tipocaptacao"].str.contains("Localizador", case=False, na=False)]
+
+    unidade = "descricaounidademedida" if "descricaounidademedida" in mec.columns else "unidademedida"
+    chaves = [c for c in ("exercicio", "acao", "tituloacao", "descricaoproduto", unidade) if c in mec.columns]
     for c in chaves:
         mec[c] = mec[c].fillna("(sem produto)")
+    for c in ("liquidado", "qtdemetaatual"):
+        if c not in mec.columns:
+            mec[c] = 0.0
 
-    com_fisico = mec[mec["realizadoloa"].fillna(0) > 0]
-    sem_fisico = mec[mec["realizadoloa"].fillna(0) <= 0]
+    tem_fisico = mec["realizadoloa"].fillna(0) > 0
+    mec["pago_com_fisico"] = mec["pago"].where(tem_fisico, 0)
+    mec["liquidado_com_fisico"] = mec["liquidado"].where(tem_fisico, 0)
+    mec["pago_sem_fisico_registrado"] = mec["pago"].where(~tem_fisico, 0)
+    mec["qtd_localizadores"] = 1
 
-    tabela = (
-        com_fisico.groupby(chaves, as_index=False)[["pago", "realizadoloa"]]
-        .sum()
-        .assign(custo_por_unidade=lambda t: t["pago"] / t["realizadoloa"])
-    )
-    pago_sem_fisico = sem_fisico.groupby(["acao"], as_index=False)["pago"].sum().rename(
-        columns={"pago": "pago_sem_fisico_registrado"}
-    )
-    tabela = tabela.merge(pago_sem_fisico, on="acao", how="left").fillna({"pago_sem_fisico_registrado": 0})
+    tabela = mec.groupby(chaves, as_index=False)[
+        ["pago_com_fisico", "liquidado_com_fisico", "pago_sem_fisico_registrado",
+         "realizadoloa", "qtdemetaatual", "qtd_localizadores"]
+    ].sum()
+    tabela = tabela.rename(columns={unidade: "unidade", "pago_com_fisico": "pago"})
+
+    percentual = tabela["unidade"].str.contains("percentual", case=False, na=False)
+    tabela["custo_por_unidade"] = (tabela["pago"] / tabela["realizadoloa"]).where(~percentual & (tabela["realizadoloa"] > 0))
+    tabela["pct_meta_atingida"] = (100 * tabela["realizadoloa"] / tabela["qtdemetaatual"]).where(tabela["qtdemetaatual"] > 0)
     return tabela.sort_values("pago", ascending=False).reset_index(drop=True)

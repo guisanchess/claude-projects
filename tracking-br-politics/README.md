@@ -40,10 +40,12 @@ python scripts/06_atualizar_fases_datajud.py --tribunal stj   # opcional, precis
 2. Rode:
 
 ```bash
-python scripts/02_custo_por_entrega_mec.py data/raw/NOME_DO_ARQUIVO.csv
+python scripts/02_custo_por_entrega_mec.py data/raw/ARQUIVO_2024.csv data/raw/ARQUIVO_2025.csv
 ```
 
-Sai `data/processed/mec_custo_por_entrega.csv`, com o custo por unidade de cada ação do MEC (órgão 26000) que tem meta física.
+Use o arquivo `..._FisicoFinanceiro.csv` de dentro do zip. Pode passar um ou mais anos.
+
+Sai `data/processed/mec_custo_por_entrega.csv`, com uma linha por ação do MEC (órgão 26000) e ano. Ações sem entrega registrada ficam com custo vazio.
 
 ### Testes
 
