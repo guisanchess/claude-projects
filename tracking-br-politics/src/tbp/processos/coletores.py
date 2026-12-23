@@ -5,8 +5,12 @@ operações. O que existe, e é oficial, são as salas de imprensa. Cada notíci
 título, data e link permanente, o que basta para gerar *candidatos* a registro.
 
 Como funciona: as duas páginas usam o mesmo sistema (Plone), que pagina com o
-parâmetro "b_start:int". O coletor visita página por página e guarda cada link
-de notícia que casa com o padrão de endereço daquela fonte.
+parâmetro "b_start:int".
+- PF: o coletor lê o HTML página por página e guarda cada link de notícia que
+  casa com o padrão de endereço da fonte.
+- PGR/MPF: desde 2026 o site monta a lista com JavaScript, e o HTML vem sem as
+  notícias. Por isso o coletor usa a API JSON do próprio Plone (endereço com
+  "++api++" e o serviço "@search").
 
 Limites conhecidos:
 - A PF quase nunca cita nomes de investigados; serve mais para registrar operações.
@@ -35,6 +39,7 @@ class Fonte:
     url_lista: str     # primeira página da lista de notícias
     padrao_link: str   # regex do caminho de uma notícia individual
     passo: int         # quantos itens por página (b_start anda de quanto em quanto)
+    usa_api: bool = False  # True: lê a API JSON do Plone em vez do HTML
 
 
 FONTES = {
@@ -43,7 +48,8 @@ FONTES = {
         orgao="PGR",
         url_lista="https://www.mpf.mp.br/o-mpf/unidades/procuradoria-geral-da-republica-pgr/noticias",
         padrao_link=r"/procuradoria-geral-da-republica-pgr/noticias/[a-z0-9-]+/?$",
-        passo=10,
+        passo=25,
+        usa_api=True,
     ),
     "pf": Fonte(
         nome="pf",
@@ -100,8 +106,50 @@ def extrair_itens(html: str, fonte: Fonte, base_url: str) -> list[dict]:
     return itens
 
 
+def _url_api(url: str) -> str:
+    """https://site/caminho -> https://site/++api++/caminho"""
+    esquema, resto = url.split("://", 1)
+    dominio, caminho = resto.split("/", 1)
+    return f"{esquema}://{dominio}/++api++/{caminho}"
+
+
+def _coletar_api(fonte: Fonte, max_paginas: int, pausa: float) -> list[dict]:
+    """Lista notícias pela API JSON do Plone, da mais nova para a mais antiga."""
+    url = _url_api(fonte.url_lista) + "/@search"
+    todos: list[dict] = []
+    for pagina in range(max_paginas):
+        params = {
+            "portal_type": "News",
+            "sort_on": "effective",
+            "sort_order": "descending",
+            "b_size": fonte.passo,
+            "b_start": pagina * fonte.passo,
+            "metadata_fields": ["effective", "description"],
+        }
+        resp = requests.get(url, params=params, headers={**HEADERS, "Accept": "application/json"}, timeout=30)
+        resp.raise_for_status()
+        itens = resp.json().get("items", [])
+        if not itens:
+            break
+        for item in itens:
+            todos.append(
+                {
+                    "orgao": fonte.orgao,
+                    "titulo": item.get("title", ""),
+                    "url": item["@id"],
+                    "data": (item.get("effective") or "")[:10] or None,
+                    "resumo": (item.get("description") or "")[:400],
+                }
+            )
+        time.sleep(pausa)
+    return todos
+
+
 def coletar(fonte: Fonte, max_paginas: int = 5, pausa: float = 1.0) -> list[dict]:
     """Percorre as primeiras páginas da lista. Comece com poucas páginas."""
+    if fonte.usa_api:
+        unicos = {item["url"]: item for item in _coletar_api(fonte, max_paginas, pausa)}
+        return list(unicos.values())
     todos: list[dict] = []
     for pagina in range(max_paginas):
         params = {"b_start:int": pagina * fonte.passo} if pagina else None

@@ -8,9 +8,9 @@ em julgado").
 Limites (tutorial oficial do CNJ):
 - não traz o nome das partes, então não serve para *descobrir* processos de alguém;
 - não cobre o STF; cobre STJ, TRFs, TJs e outros;
-- exige credencial. Ponha a sua em variável de ambiente, nunca no código:
-    DATAJUD_APIKEY=...            (cabeçalho "Authorization: APIKey ...")
-  ou DATAJUD_USUARIO e DATAJUD_SENHA (autenticação básica, como no tutorial beta).
+- exige uma chave. O CNJ publica uma chave pública, que vale para todos, na
+  página WIKI_ACESSO abaixo. O código lê essa chave sozinho. Se quiser fixar
+  outra, use a variável de ambiente DATAJUD_APIKEY.
 
 Tutorial: https://www.cnj.jus.br/wp-content/uploads/2023/05/tutorial-api-publica-datajud-beta.pdf
 """
@@ -23,6 +23,7 @@ import re
 import requests
 
 BASE = "https://api-publica.datajud.cnj.jus.br"
+WIKI_ACESSO = "https://datajud-wiki.cnj.jus.br/api-publica/acesso/"
 
 # Movimentos que indicam mudança de fase. Comparação feita em texto normalizado.
 MOVIMENTO_PARA_FASE = [
@@ -36,14 +37,22 @@ MOVIMENTO_PARA_FASE = [
 ]
 
 
+def chave_publica() -> str:
+    """Lê a chave pública vigente na wiki do DataJud (o CNJ pode trocá-la)."""
+    from bs4 import BeautifulSoup
+
+    resp = requests.get(WIKI_ACESSO, timeout=30)
+    resp.raise_for_status()
+    texto = BeautifulSoup(resp.content, "html.parser").get_text(" ", strip=True)
+    achado = re.search(r"APIKey\s+([A-Za-z0-9+/=]{30,})", texto)
+    if not achado:
+        raise RuntimeError(f"Chave não encontrada em {WIKI_ACESSO}. Defina DATAJUD_APIKEY.")
+    return achado.group(1)
+
+
 def _autenticacao() -> dict:
-    chave = os.getenv("DATAJUD_APIKEY")
-    if chave:
-        return {"headers": {"Authorization": f"APIKey {chave}"}}
-    usuario, senha = os.getenv("DATAJUD_USUARIO"), os.getenv("DATAJUD_SENHA")
-    if usuario and senha:
-        return {"auth": (usuario, senha)}
-    raise RuntimeError("Defina DATAJUD_APIKEY ou DATAJUD_USUARIO/DATAJUD_SENHA.")
+    chave = os.getenv("DATAJUD_APIKEY") or chave_publica()
+    return {"headers": {"Authorization": f"APIKey {chave}"}}
 
 
 def buscar_processo(tribunal: str, numero: str) -> list[dict]:
@@ -53,7 +62,7 @@ def buscar_processo(tribunal: str, numero: str) -> list[dict]:
     corpo = {"query": {"match": {"numeroProcesso": numero}}}
     auth = _autenticacao()
     headers = {"Content-Type": "application/json", **auth.get("headers", {})}
-    resp = requests.post(url, json=corpo, headers=headers, auth=auth.get("auth"), timeout=30)
+    resp = requests.post(url, json=corpo, headers=headers, auth=auth.get("auth"), timeout=120)  # o DataJud costuma demorar
     resp.raise_for_status()
     return [hit["_source"] for hit in resp.json().get("hits", {}).get("hits", [])]
 
